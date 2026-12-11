@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ensureUser, supabase, type Profile, type SeenCard } from '../lib'
+import { call, ensureUser, supabase, type Profile, type SeenCard } from '../lib'
 import { Avatar, Logo, ProfileCard, Receipt } from '../components/bits'
 
 const REPO = 'https://github.com/christofilojohn/cooked'
@@ -53,6 +53,19 @@ export default function Home() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  async function demo() {
+    setBusy(true)
+    setError('')
+    try {
+      await ensureUser()
+      const { code } = await call<{ code: string }>('demo', { action: 'create' })
+      nav(`/e/${code}`)
+    } catch (err) {
+      setError((err as Error).message ?? 'Could not start the demo')
+      setBusy(false)
+    }
+  }
+
   function join(e: FormEvent) {
     e.preventDefault()
     if (code.trim().length === 4) nav(`/e/${code.trim().toUpperCase()}`)
@@ -92,6 +105,15 @@ export default function Home() {
             with strangers, and leave matched with the people who would actually work with you.
           </p>
 
+          <button className="demo-cta" onClick={demo} disabled={busy} id="demo">
+            <span className="play" aria-hidden="true" />
+            <span>
+              <strong>{busy ? 'Setting up your room…' : 'Try the live demo'}</strong>
+              <small>The whole thing in two minutes. You plus five bots, no sign-up.</small>
+            </span>
+          </button>
+          {error && <p className="error">{error}</p>}
+
           <div className="hero-actions" id="start">
             <form className="card join" onSubmit={join}>
               <label htmlFor="code">Got a room code?</label>
@@ -111,9 +133,8 @@ export default function Home() {
               <label htmlFor="event">Running an event?</label>
               <div className="row">
                 <input id="event" value={name} onChange={(e) => setName(e.target.value)} placeholder="Event name" maxLength={40} />
-                <button className="btn btn-ink" disabled={busy || !name.trim()}>{busy ? 'Opening…' : 'Host'}</button>
+                <button className="btn btn-ink" disabled={busy || !name.trim()}>Host</button>
               </div>
-              {error && <p className="error">{error}</p>}
             </form>
           </div>
         </div>
@@ -205,7 +226,7 @@ export default function Home() {
 
       <section className="closing">
         <h2>The market is cooked. <em>You are not.</em></h2>
-        <a className="btn" href="#start">Start a room</a>
+        <button className="btn btn-big" onClick={demo} disabled={busy}>Try the live demo</button>
       </section>
 
       <footer className="foot">

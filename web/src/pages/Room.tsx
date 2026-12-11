@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
-import { call, ROLE_LABEL, supabase, type Award, type EventRow, type Match, type Profile, type SeenCard } from '../lib'
+import { call, ROLE_LABEL, supabase, type Award, type EventRow, type Game, type Match, type Profile, type SeenCard } from '../lib'
+
+// The web lookup needs a Parallel API key on the server; hidden until one is configured.
+const WEB_LOOKUP = import.meta.env.VITE_WEB_LOOKUP === 'true'
 import { useRoom } from '../useRoom'
 import { Avatar, Logo, ProfileCard, Receipt } from '../components/bits'
 import GameView from '../components/GameView'
@@ -12,6 +15,20 @@ export default function Room({ user }: { user: User }) {
   const { event, me, people, game } = room
   const [hostPlays, setHostPlays] = useState(false)
   const joined = people.some((p) => p.id === user.id)
+  const demo = Boolean(event?.is_demo && event.host === user.id)
+  const demoId = demo && event?.status !== 'reveal' ? event?.id : undefined
+
+  // In a demo room the visitor always plays, and their browser drives the bots.
+  useEffect(() => {
+    if (demo) setHostPlays(true)
+  }, [demo])
+  useEffect(() => {
+    if (!demoId) return
+    const tick = () => { call('demo', { action: 'tick', event_id: demoId }).catch(() => {}) }
+    tick()
+    const timer = setInterval(tick, 2000)
+    return () => clearInterval(timer)
+  }, [demoId])
 
   // Anyone with a card who opens the link joins the room.
   useEffect(() => {
@@ -35,7 +52,7 @@ export default function Room({ user }: { user: User }) {
 
   const isHost = event.host === user.id
   const partner = game ? people.find((p) => p.id === (game.a === user.id ? game.b : game.a)) ?? null : null
-  const spectating = isHost && !joined && !hostPlays
+  const spectating = isHost && !joined && !hostPlays && !demo
 
   let body
   if (spectating) {
@@ -47,7 +64,7 @@ export default function Room({ user }: { user: User }) {
       </div>
     )
   } else if (!me) {
-    body = <Onboarding onDone={room.refresh} />
+    body = <Onboarding onDone={room.refresh} demo={demo} />
   } else if (event.status === 'reveal') {
     body = <Reveal event={event} me={me} people={people} />
   } else if (game) {
@@ -75,7 +92,9 @@ export default function Room({ user }: { user: User }) {
         <Link to="/"><Logo small /></Link>
         <span className="code-pill">{event.code}</span>
       </nav>
-      {isHost && <HostBar event={event} count={people.length} />}
+      {demo
+        ? <DemoGuide event={event} hasCard={Boolean(me)} count={people.length} game={game} voted={room.voted} />
+        : isHost && <HostBar event={event} count={people.length} />}
       {body}
     </main>
   )
@@ -137,7 +156,89 @@ export function HostBar({ event, count }: { event: EventRow; count: number }) {
   )
 }
 
-function Onboarding({ onDone }: { onDone: () => void }) {
+const DEMO_STEPS = ['Card', 'Lobby', 'Play', 'Vote', 'Reveal']
+
+/** Walks a solo visitor through the whole loop, one action at a time. */
+function DemoGuide({ event, hasCard, count, game, voted }: {
+  event: EventRow; hasCard: boolean; count: number; game: Game | null; voted: boolean
+}) {
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+
+  async function run(fn: string) {
+    setBusy(fn)
+    setError('')
+    try {
+      await call(fn, { event_id: event.id })
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    setBusy('')
+  }
+
+  let step = 0
+  let text = 'Make your card. Use the sample profile if you are in a hurry.'
+  let action = null
+  if (event.status === 'reveal') {
+    step = 4
+    text = 'That is the whole loop: card, game, private vote, reveal. Scroll down for your receipt and matches.'
+    action = <Link className="btn btn-small btn-ink" to={`/e/${event.code}/screen`}>See the big-screen view</Link>
+  } else if (game && game.status !== 'done') {
+    step = 2
+    text = 'Your partner is a bot holding the other half of the clues. Read the chat, then answer together.'
+  } else if (game && game.b && !voted) {
+    step = 3
+    text = 'Vote in private. Your partner only ever finds out if you both say yes.'
+  } else if (game) {
+    step = 4
+    text = 'Round done. End the event to see what the room made of you.'
+    action = (
+      <>
+        <button className="btn btn-small" disabled={!!busy} onClick={() => run('reveal')}>
+          {busy === 'reveal' ? 'Revealing…' : 'The Reveal'}
+        </button>
+        <button className="btn btn-small btn-ink" disabled={!!busy} onClick={() => run('start-round')}>
+          {busy === 'start-round' ? 'Pairing…' : 'Play another round'}
+        </button>
+      </>
+    )
+  } else if (hasCard) {
+    step = 1
+    const ready = count >= 4
+    text = ready
+      ? 'The room is filling up with bot players. At a real event these are people scanning the QR code.'
+      : 'Bot players are joining the room…'
+    action = (
+      <button className="btn btn-small" disabled={!!busy || !ready} onClick={() => run('start-round')}>
+        {busy ? 'Pairing everyone…' : 'Start round 1'}
+      </button>
+    )
+  }
+
+  return (
+    <div className="demo-guide">
+      <div className="demo-steps">
+        <strong>Demo</strong>
+        {DEMO_STEPS.map((label, i) => (
+          <span key={label} className={i === step ? 'now' : i < step ? 'done' : ''}>{label}</span>
+        ))}
+      </div>
+      <p>{text}</p>
+      {action && <div className="row">{action}</div>}
+      {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
+
+const SAMPLE_FORM = {
+  name: 'Sam Rivera',
+  role: 'seeker',
+  about: 'Machine learning engineer, four years in robotics and computer vision. I like Postgres more than is healthy. Recently laid off in a reorg, now looking for a research-heavy team.',
+  looking_for: 'A small team doing applied ML research',
+  contact: 'sam@example.com',
+}
+
+function Onboarding({ onDone, demo }: { onDone: () => void; demo?: boolean }) {
   const [form, setForm] = useState({
     name: '', role: 'seeker', about: '', portfolio_url: '', looking_for: '', contact: '', web_lookup: false,
   })
@@ -172,6 +273,11 @@ function Onboarding({ onDone }: { onDone: () => void }) {
     <form className="card form" onSubmit={submit}>
       <h2>Make your card</h2>
       <p className="muted">Thirty seconds. The roast is free.</p>
+      {demo && (
+        <button type="button" className="btn btn-ink wide" onClick={() => set(SAMPLE_FORM)}>
+          Fill in a sample profile
+        </button>
+      )}
 
       <label>Name
         <input required value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={60} autoComplete="name" />
@@ -203,10 +309,12 @@ function Onboarding({ onDone }: { onDone: () => void }) {
       <label>How matches reach you <span className="opt">only shown to your matches</span>
         <input value={form.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="Email or a link" maxLength={200} />
       </label>
-      <label className="check">
-        <input type="checkbox" checked={form.web_lookup} onChange={(e) => set({ web_lookup: e.target.checked })} />
-        Also search the web for my public work
-      </label>
+      {WEB_LOOKUP && (
+        <label className="check">
+          <input type="checkbox" checked={form.web_lookup} onChange={(e) => set({ web_lookup: e.target.checked })} />
+          Also search the web for my public work
+        </label>
+      )}
 
       {error && <p className="error">{error}</p>}
       <button className="btn wide">Roast me</button>

@@ -22,6 +22,7 @@ export type EventRow = {
   host: string
   status: 'lobby' | 'playing' | 'reveal'
   round: number
+  is_demo: boolean
 }
 export type Spec = {
   title: string
