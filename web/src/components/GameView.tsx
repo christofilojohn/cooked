@@ -3,7 +3,7 @@ import { KUDOS, supabase, type Game, type Profile } from '../lib'
 import { Avatar, ProfileCard } from './bits'
 
 type Message = { id: number; sender: string; body: string }
-type Props = { game: Game; me: Profile; partner: Profile | null; voted: boolean; onChange: () => void }
+type Props = { game: Game; me: Profile; partner: Profile | null; voted: boolean; onChange: () => void; auto?: boolean }
 
 export default function GameView(props: Props) {
   const { game } = props
@@ -19,7 +19,7 @@ export default function GameView(props: Props) {
   return game.status === 'live' ? <Live {...props} /> : <Done {...props} />
 }
 
-function Live({ game, me, partner, onChange }: Props) {
+function Live({ game, me, partner, onChange, auto }: Props) {
   const spec = game.spec!
   const side = game.a === me.id ? 'a' : 'b'
   const other = side === 'a' ? 'b' : 'a'
@@ -65,6 +65,28 @@ function Live({ game, me, partner, onChange }: Props) {
     await supabase.rpc('lock_answer', { p_game: game.id, p_q: q, p_choice: choice })
     onChange()
   }
+
+  // Autopilot: share my clues once, then follow the partner's answers one at a time.
+  const spoke = useRef(false)
+  useEffect(() => {
+    if (!auto || !partner || spoke.current) return
+    const timer = setTimeout(() => {
+      spoke.current = true
+      supabase.from('messages').insert({ game_id: game.id, sender: me.id, body: `Here is my half. ${clues.join(' ')}`.slice(0, 500) }).then()
+    }, 5000)
+    return () => clearTimeout(timer)
+  }, [auto])
+  useEffect(() => {
+    if (!auto) return
+    const q = spec.questions.findIndex((_, i) => {
+      const theirs = game.answers[i]?.[other]
+      const mine = picks[i] ?? game.answers[i]?.[side]
+      return partner ? theirs !== undefined && theirs !== mine : mine === undefined
+    })
+    if (q < 0) return
+    const timer = setTimeout(() => pick(q, partner ? game.answers[q][other]! : 0), 1400)
+    return () => clearTimeout(timer)
+  }, [auto, game.answers, picks])
 
   async function send(e: FormEvent) {
     e.preventDefault()
@@ -141,13 +163,24 @@ function Live({ game, me, partner, onChange }: Props) {
   )
 }
 
-function Done({ game, partner, voted, onChange }: Props) {
+function Done({ game, partner, voted, onChange, auto }: Props) {
   const spec = game.spec!
   const [would, setWould] = useState<boolean | null>(null)
   const [kudos, setKudos] = useState('')
   const [busy, setBusy] = useState(false)
   const total = spec.questions.length
   const verdict = ['Fully cooked.', 'Lightly cooked.', 'Medium rare.', 'Not cooked at all.'][game.score ?? 0] ?? ''
+
+  // Autopilot: show the choice being made, then lock it in.
+  useEffect(() => {
+    if (!auto || !partner || voted) return
+    const show = setTimeout(() => { setWould(true); setKudos('great explainer') }, 2200)
+    const cast = setTimeout(async () => {
+      await supabase.rpc('cast_vote', { p_game: game.id, p_would_work: true, p_kudos: 'great explainer' })
+      onChange()
+    }, 4500)
+    return () => { clearTimeout(show); clearTimeout(cast) }
+  }, [auto, voted])
 
   async function vote() {
     if (would === null || !kudos) return

@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const { client, user } = await caller(req);
   if (!user) return json({ error: "sign in first" }, 401);
-  const { action, event_id } = await req.json().catch(() => ({}));
+  const { action, event_id, autopilot } = await req.json().catch(() => ({}));
   const db = admin();
 
   if (action === "create") {
@@ -118,11 +118,22 @@ Deno.serve(async (req) => {
       const script = [
         `Hi, ${nameOf.get(bot)} here. I can only see my half of the clues, so here they are.`,
         ...clues.map((c, i) => `Clue ${i + 1}: ${c}`),
-        "That is all three. Combine them with yours, pick an answer, and I will lock in the same one.",
+        autopilot
+          ? "That is all three. I will work through the answers; lock in the same ones if you agree."
+          : "That is all three. Combine them with yours, pick an answer, and I will lock in the same one.",
       ];
       const sent = g.messages.filter((m: { sender: string }) => m.sender === bot).length;
       if (sent < script.length && seconds > 2 + sent * 3) {
         await db.from("messages").insert({ game_id: g.id, sender: bot, body: script[sent] });
+      }
+      if (autopilot) {
+        // Nobody is at the keyboard: the bot answers one question per tick and the visitor's side follows.
+        const solution = solutionOf.get(g.id) ?? [];
+        const q = [...Array(count).keys()].find((i) => g.answers[i]?.[side] === undefined);
+        if (sent >= script.length && q !== undefined) {
+          await db.rpc("bot_lock_answer", { p_game: g.id, p_bot: bot, p_q: q, p_choice: solution[q] ?? 0 });
+        }
+        continue;
       }
       for (let q = 0; q < count; q++) {
         const theirs = g.answers[q]?.[human];

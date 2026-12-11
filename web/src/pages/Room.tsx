@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { call, ROLE_LABEL, supabase, type Award, type EventRow, type Game, type Match, type Profile, type SeenCard } from '../lib'
 
@@ -17,6 +17,9 @@ export default function Room({ user }: { user: User }) {
   const joined = people.some((p) => p.id === user.id)
   const demo = Boolean(event?.is_demo && event.host === user.id)
   const demoId = demo && event?.status !== 'reveal' ? event?.id : undefined
+  const [params] = useSearchParams()
+  const [autopilot, setAutopilot] = useState(params.get('auto') === '1')
+  const auto = demo && autopilot
 
   // In a demo room the visitor always plays, and their browser drives the bots.
   useEffect(() => {
@@ -24,11 +27,11 @@ export default function Room({ user }: { user: User }) {
   }, [demo])
   useEffect(() => {
     if (!demoId) return
-    const tick = () => { call('demo', { action: 'tick', event_id: demoId }).catch(() => {}) }
+    const tick = () => { call('demo', { action: 'tick', event_id: demoId, autopilot: auto }).catch(() => {}) }
     tick()
     const timer = setInterval(tick, 2000)
     return () => clearInterval(timer)
-  }, [demoId])
+  }, [demoId, auto])
 
   // Anyone with a card who opens the link joins the room.
   useEffect(() => {
@@ -64,11 +67,11 @@ export default function Room({ user }: { user: User }) {
       </div>
     )
   } else if (!me) {
-    body = <Onboarding onDone={room.refresh} demo={demo} />
+    body = <Onboarding onDone={room.refresh} demo={demo} auto={auto} />
   } else if (event.status === 'reveal') {
     body = <Reveal event={event} me={me} people={people} />
   } else if (game) {
-    body = <GameView key={game.id} game={game} me={me} partner={partner} voted={room.voted} onChange={room.refresh} />
+    body = <GameView key={game.id} game={game} me={me} partner={partner} voted={room.voted} onChange={room.refresh} auto={auto} />
   } else {
     body = (
       <>
@@ -93,7 +96,8 @@ export default function Room({ user }: { user: User }) {
         <span className="code-pill">{event.code}</span>
       </nav>
       {demo
-        ? <DemoGuide event={event} hasCard={Boolean(me)} count={people.length} game={game} voted={room.voted} />
+        ? <DemoGuide event={event} hasCard={Boolean(me)} count={people.length} game={game} voted={room.voted}
+            auto={auto} onTakeOver={() => setAutopilot(false)} />
         : isHost && <HostBar event={event} count={people.length} />}
       {body}
     </main>
@@ -159,8 +163,9 @@ export function HostBar({ event, count }: { event: EventRow; count: number }) {
 const DEMO_STEPS = ['Card', 'Lobby', 'Play', 'Vote', 'Reveal']
 
 /** Walks a solo visitor through the whole loop, one action at a time. */
-function DemoGuide({ event, hasCard, count, game, voted }: {
+function DemoGuide({ event, hasCard, count, game, voted, auto, onTakeOver }: {
   event: EventRow; hasCard: boolean; count: number; game: Game | null; voted: boolean
+  auto: boolean; onTakeOver: () => void
 }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -179,6 +184,7 @@ function DemoGuide({ event, hasCard, count, game, voted }: {
   let step = 0
   let text = 'Make your card. Use the sample profile if you are in a hurry.'
   let action = null
+  let next = '' // what autopilot does from this state
   if (event.status === 'reveal') {
     step = 4
     text = 'That is the whole loop: card, game, private vote, reveal. Scroll down for your receipt and matches.'
@@ -191,6 +197,7 @@ function DemoGuide({ event, hasCard, count, game, voted }: {
     text = 'Vote in private. Your partner only ever finds out if you both say yes.'
   } else if (game) {
     step = 4
+    next = 'reveal'
     text = 'Round done. End the event to see what the room made of you.'
     action = (
       <>
@@ -205,6 +212,7 @@ function DemoGuide({ event, hasCard, count, game, voted }: {
   } else if (hasCard) {
     step = 1
     const ready = count >= 4
+    if (count >= 6) next = 'start-round'
     text = ready
       ? 'The room is filling up with bot players. At a real event these are people scanning the QR code.'
       : 'Bot players are joining the room…'
@@ -215,8 +223,21 @@ function DemoGuide({ event, hasCard, count, game, voted }: {
     )
   }
 
+  // Autopilot presses the host buttons after a pause long enough to read the screen.
+  useEffect(() => {
+    if (!auto || !next || busy || error) return
+    const timer = setTimeout(() => run(next), 3500)
+    return () => clearTimeout(timer)
+  }, [auto, next, busy, error])
+
   return (
     <div className="demo-guide">
+      {auto && event.status !== 'reveal' && (
+        <div className="autopilot">
+          <span><i />Autopilot is playing this for you</span>
+          <button onClick={onTakeOver}>Take over</button>
+        </div>
+      )}
       <div className="demo-steps">
         <strong>Demo</strong>
         {DEMO_STEPS.map((label, i) => (
@@ -238,7 +259,7 @@ const SAMPLE_FORM = {
   contact: 'sam@example.com',
 }
 
-function Onboarding({ onDone, demo }: { onDone: () => void; demo?: boolean }) {
+function Onboarding({ onDone, demo, auto }: { onDone: () => void; demo?: boolean; auto?: boolean }) {
   const [form, setForm] = useState({
     name: '', role: 'seeker', about: '', portfolio_url: '', looking_for: '', contact: '', web_lookup: false,
   })
@@ -246,12 +267,24 @@ function Onboarding({ onDone, demo }: { onDone: () => void; demo?: boolean }) {
   const [error, setError] = useState('')
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
 
-  async function submit(e: FormEvent) {
+  // Autopilot fills in the sample profile, shows it for a moment, then submits.
+  useEffect(() => {
+    if (!auto) return
+    set(SAMPLE_FORM)
+    const timer = setTimeout(() => send({ ...form, ...SAMPLE_FORM }), 3000)
+    return () => clearTimeout(timer)
+  }, [auto])
+
+  function submit(e: FormEvent) {
     e.preventDefault()
+    send(form)
+  }
+
+  async function send(data: typeof form) {
     setBusy(true)
     setError('')
     try {
-      await call('ingest', form)
+      await call('ingest', data)
       onDone()
     } catch (err) {
       setError((err as Error).message)

@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { call, ensureUser, supabase, type Profile, type SeenCard } from '../lib'
 import { Avatar, Logo, ProfileCard, Receipt } from '../components/bits'
 
 const REPO = 'https://github.com/christofilojohn/cooked'
+const AUTO_SECONDS = 12
 
 const SAMPLE: Profile = {
   id: 'sample-ada',
@@ -53,13 +54,36 @@ export default function Home() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  async function demo() {
+  // Left alone, the page rolls into a self-playing demo once per browser session.
+  // Scrolling restarts the countdown; touching a form or "Stay here" cancels it.
+  const [countdown, setCountdown] = useState<number | null>(
+    () => (sessionStorage.getItem('cooked-autodemo') ? null : AUTO_SECONDS),
+  )
+  useEffect(() => {
+    if (countdown === null) return
+    const restart = () => setCountdown((c) => (c === null ? null : AUTO_SECONDS))
+    window.addEventListener('scroll', restart, { passive: true })
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') setCountdown((c) => (c === null ? null : c - 1))
+    }, 1000)
+    return () => { window.removeEventListener('scroll', restart); clearInterval(timer) }
+  }, [countdown === null])
+  useEffect(() => {
+    if (countdown !== null && countdown <= 0) {
+      setCountdown(null)
+      demo(true)
+    }
+  }, [countdown])
+
+  async function demo(auto = false) {
     setBusy(true)
     setError('')
+    setCountdown(null)
+    sessionStorage.setItem('cooked-autodemo', '1')
     try {
       await ensureUser()
       const { code } = await call<{ code: string }>('demo', { action: 'create' })
-      nav(`/e/${code}`)
+      nav(`/e/${code}${auto ? '?auto=1' : ''}`)
     } catch (err) {
       setError((err as Error).message ?? 'Could not start the demo')
       setBusy(false)
@@ -105,16 +129,23 @@ export default function Home() {
             with strangers, and leave matched with the people who would actually work with you.
           </p>
 
-          <button className="demo-cta" onClick={demo} disabled={busy} id="demo">
+          <button className="demo-cta" onClick={() => demo()} disabled={busy} id="demo">
             <span className="play" aria-hidden="true" />
             <span>
               <strong>{busy ? 'Setting up your room…' : 'Try the live demo'}</strong>
               <small>The whole thing in two minutes. You plus five bots, no sign-up.</small>
             </span>
           </button>
+          {countdown !== null && (
+            <p className="autostart">
+              <span className="bar"><i style={{ width: `${(1 - countdown / AUTO_SECONDS) * 100}%` }} /></span>
+              The demo starts and plays itself in {Math.max(countdown, 0)}s
+              <button type="button" onClick={() => setCountdown(null)}>Stay here</button>
+            </p>
+          )}
           {error && <p className="error">{error}</p>}
 
-          <div className="hero-actions" id="start">
+          <div className="hero-actions" id="start" onFocus={() => setCountdown(null)}>
             <form className="card join" onSubmit={join}>
               <label htmlFor="code">Got a room code?</label>
               <div className="row">
@@ -226,7 +257,7 @@ export default function Home() {
 
       <section className="closing">
         <h2>The market is cooked. <em>You are not.</em></h2>
-        <button className="btn btn-big" onClick={demo} disabled={busy}>Try the live demo</button>
+        <button className="btn btn-big" onClick={() => demo()} disabled={busy}>Try the live demo</button>
       </section>
 
       <footer className="foot">

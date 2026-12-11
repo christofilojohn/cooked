@@ -60,10 +60,11 @@ for (const g of all.filter((g) => g.b)) {
   must(await b.db.from('messages').insert({ game_id: g.id, sender: b.id, body: 'Mine has the time. So the answer is the third option.' }), 'chat b')
   const spoof = await a.db.from('messages').insert({ game_id: g.id, sender: b.id, body: 'spoofed' })
   check('cannot send chat as someone else', Boolean(spoof.error))
-  for (let q = 0; q < 3; q++) {
-    must(await a.db.rpc('lock_answer', { p_game: g.id, p_q: q, p_choice: 1 }), 'lock a')
-    must(await b.db.rpc('lock_answer', { p_game: g.id, p_q: q, p_choice: 1 }), 'lock b')
-  }
+  // One player answers everything first: the game must stay live until the other agrees.
+  for (let q = 0; q < 3; q++) must(await a.db.rpc('lock_answer', { p_game: g.id, p_q: q, p_choice: 1 }), 'lock a')
+  const waiting = must(await a.db.from('games').select('status').eq('id', g.id).single(), 'read game')
+  check('game stays live until both have answered', waiting.status === 'live')
+  for (let q = 0; q < 3; q++) must(await b.db.rpc('lock_answer', { p_game: g.id, p_q: q, p_choice: 1 }), 'lock b')
   const done = must(await a.db.from('games').select('status,score,solution').eq('id', g.id).single(), 'read game')
   check('game finishes when both agree on everything', done.status === 'done' && Array.isArray(done.solution), `score ${done.score}/3`)
   // First pair: mutual yes. Second pair: one skip.

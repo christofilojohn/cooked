@@ -185,7 +185,16 @@ textarea { resize: vertical; }
 .btn-big { font-size: 1.3rem; padding: 16px 34px; box-shadow: 5px 5px 0 var(--ink); }
 .hero-actions { margin-top: 18px !important; }
 
+.autostart { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; max-width: 560px; font: 600 0.8rem var(--mono); color: var(--muted); }
+.autostart .bar { flex: 1 1 120px; height: 6px; border-radius: 99px; background: var(--paper-2); border: 1.5px solid var(--ink); overflow: hidden; }
+.autostart .bar i { display: block; height: 100%; background: var(--flame); transition: width 1s linear; }
+.autostart button, .autopilot button { background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; color: inherit; }
+
 /* ---------- room ---------- */
+.autopilot { display: flex; justify-content: space-between; gap: 10px; font: 600 0.72rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--butter); }
+.autopilot span { display: flex; align-items: center; gap: 8px; }
+.autopilot i { width: 8px; height: 8px; border-radius: 50%; background: var(--flame); animation: pulse 1s infinite; }
+
 .demo-guide {
   background: var(--ink); color: var(--paper); border-radius: 16px; padding: 14px 16px; display: grid; gap: 10px;
   position: sticky; top: 8px; z-index: 5; box-shadow: 0 6px 18px rgba(23, 19, 15, 0.25);
