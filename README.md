@@ -2,7 +2,7 @@
 
 **The job market is cooked either way. Let's at least make it fun.**
 
-Coming soon: https://cooked-coming-soon.vercel.app
+Live: https://cookedgame.vercel.app
 
 Cooked is a matching game for events. Researchers, job seekers and people hiring get roasted,
 play two-minute co-op puzzles with strangers, and leave with a receipt of what their partners
