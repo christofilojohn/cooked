@@ -252,6 +252,15 @@ textarea { resize: vertical; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: #2fbf71; border: 2px solid var(--ink); }
 
 .form { display: grid; gap: 14px; }
+img.avatar { object-fit: cover; background: var(--paper-2); }
+.btn-linkedin {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+  background: #0a66c2; color: #fff; border: 2px solid var(--ink); border-radius: 999px;
+  padding: 11px 18px; font: 700 1rem var(--display); box-shadow: 3px 3px 0 var(--ink);
+}
+.btn-linkedin span { background: #fff; color: #0a66c2; border-radius: 4px; padding: 0 5px; font: 800 0.95rem/1.35 var(--body); }
+.linked { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-weight: 500; background: #e3f8ea; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 12px; }
+.linked img { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); object-fit: cover; }
 .form label { display: grid; gap: 6px; font-weight: 600; font-size: 0.92rem; }
 .form .opt { font: 400 0.72rem var(--mono); color: var(--muted); }
 .form .check { display: flex; align-items: center; gap: 10px; font-weight: 500; }

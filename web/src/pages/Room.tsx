@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
-import { call, ROLE_LABEL, supabase, type Award, type EventRow, type Game, type Match, type Profile, type SeenCard } from '../lib'
+import { call, linkedinEnabled, ROLE_LABEL, supabase, type Award, type EventRow, type Game, type Match, type Profile, type SeenCard } from '../lib'
 
 // The web lookup needs a Parallel API key on the server; hidden until one is configured.
 const WEB_LOOKUP = import.meta.env.VITE_WEB_LOOKUP === 'true'
@@ -267,6 +267,29 @@ function Onboarding({ onDone, demo, auto }: { onDone: () => void; demo?: boolean
   const [error, setError] = useState('')
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
 
+  // LinkedIn sign-in is optional: it links to the current session and brings name and photo.
+  const [linkedin, setLinkedin] = useState(false)
+  const [photo, setPhoto] = useState('')
+  useEffect(() => {
+    linkedinEnabled().then(setLinkedin)
+    supabase.auth.getUser().then(({ data }) => {
+      const meta = data.user?.user_metadata ?? {}
+      const fullName = meta.name ?? meta.full_name
+      if (meta.picture ?? meta.avatar_url) setPhoto(meta.picture ?? meta.avatar_url)
+      if (fullName) setForm((f) => (f.name ? f : { ...f, name: String(fullName).slice(0, 60) }))
+    })
+  }, [])
+
+  async function connectLinkedin() {
+    setError('')
+    const options = { redirectTo: window.location.href, scopes: 'openid profile email' }
+    const linked = await supabase.auth.linkIdentity({ provider: 'linkedin_oidc', options })
+    if (!linked.error) return
+    // Linking fails if this LinkedIn account already has a Cooked user: sign in as that user.
+    const signedIn = await supabase.auth.signInWithOAuth({ provider: 'linkedin_oidc', options })
+    if (signedIn.error) setError(signedIn.error.message)
+  }
+
   // Autopilot fills in the sample profile, shows it for a moment, then submits.
   useEffect(() => {
     if (!auto) return
@@ -309,6 +332,13 @@ function Onboarding({ onDone, demo, auto }: { onDone: () => void; demo?: boolean
       {demo && (
         <button type="button" className="btn btn-ink wide" onClick={() => set(SAMPLE_FORM)}>
           Fill in a sample profile
+        </button>
+      )}
+      {photo ? (
+        <p className="linked"><img src={photo} alt="" referrerPolicy="no-referrer" />Connected to LinkedIn. Your photo goes on your card.</p>
+      ) : linkedin && (
+        <button type="button" className="btn-linkedin" onClick={connectLinkedin}>
+          <span aria-hidden="true">in</span>Continue with LinkedIn
         </button>
       )}
 

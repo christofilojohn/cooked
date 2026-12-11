@@ -20,9 +20,9 @@ export function useRoom(code: string, userId: string, track = true) {
     const { data: ev } = await supabase.from('events').select('*').eq('code', code.toUpperCase()).maybeSingle()
     if (!ev) return setMissing(true)
     const [parts, mine, current] = await Promise.all([
-      supabase.from('participants').select('profile:profiles(id,name,role,headline,roast,tags)')
+      supabase.from('participants').select('profile:profiles(id,name,role,headline,roast,tags,avatar_url)')
         .eq('event_id', ev.id).order('joined_at'),
-      supabase.from('profiles').select('id,name,role,headline,roast,tags,looking_for').eq('id', userId).maybeSingle(),
+      supabase.from('profiles').select('id,name,role,headline,roast,tags,looking_for,avatar_url').eq('id', userId).maybeSingle(),
       supabase.from('games').select('*').eq('event_id', ev.id).eq('round', ev.round)
         .or(`a.eq.${userId},b.eq.${userId}`).maybeSingle(),
     ])

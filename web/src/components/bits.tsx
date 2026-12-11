@@ -11,7 +11,16 @@ export function Logo({ small }: { small?: boolean }) {
   )
 }
 
-export function Avatar({ person, size = 40 }: { person: { id: string; name: string }; size?: number }) {
+export function Avatar({ person, size = 40 }: {
+  person: { id: string; name: string; avatar_url?: string | null }
+  size?: number
+}) {
+  if (person.avatar_url) {
+    return (
+      <img className="avatar" src={person.avatar_url} alt="" width={size} height={size}
+        style={{ width: size, height: size }} referrerPolicy="no-referrer" />
+    )
+  }
   return (
     <span
       className="avatar"

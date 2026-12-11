@@ -14,6 +14,7 @@ export type Profile = {
   roast: string | null
   tags: string[]
   looking_for?: string | null
+  avatar_url?: string | null
 }
 export type EventRow = {
   id: string
@@ -95,6 +96,18 @@ export async function call<T = unknown>(fn: string, body: object): Promise<T> {
     throw new Error(message)
   }
   return data as T
+}
+
+/** Whether LinkedIn sign-in is configured on the project (public auth settings). */
+export async function linkedinEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY },
+    })
+    return Boolean((await res.json()).external?.linkedin_oidc)
+  } catch {
+    return false
+  }
 }
 
 export function initials(name: string) {
