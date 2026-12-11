@@ -36,20 +36,25 @@ const openai = apiKey ? new OpenAI({ apiKey }) : null;
 const model = Deno.env.get("OPENAI_MODEL") ?? "gpt-5-mini";
 
 /**
- * Ask the model for a JSON object. Returns null when no key is configured or
- * the call fails, so every caller has a canned fallback and the demo never blocks.
+ * Ask the model for a JSON object. Returns null when no key is configured, the
+ * call fails or it runs past the timeout, so every caller has a canned fallback and the demo never blocks.
  */
-export async function askJson<T>(system: string, user: string): Promise<T | null> {
+export async function askJson<T>(
+  system: string,
+  user: string,
+  opts: { effort?: "minimal" | "low" | "medium"; timeoutMs?: number } = {},
+): Promise<T | null> {
   if (!openai) return null;
   try {
     const res = await openai.chat.completions.create({
       model,
+      reasoning_effort: opts.effort ?? "low",
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: system + "\nReply with one JSON object and nothing else." },
         { role: "user", content: user },
       ],
-    });
+    }, { timeout: opts.timeoutMs ?? 25_000, maxRetries: 0 });
     const text = res.choices[0]?.message?.content;
     return text ? (JSON.parse(text) as T) : null;
   } catch (err) {
