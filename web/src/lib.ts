@@ -1,8 +1,9 @@
 import { createClient, type User } from '@supabase/supabase-js'
 
+// The placeholders keep the landing page rendering when no backend is configured.
 export const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY,
+  import.meta.env.VITE_SUPABASE_URL || 'http://localhost:54321',
+  import.meta.env.VITE_SUPABASE_ANON_KEY || 'missing-anon-key',
 )
 
 export type Profile = {
