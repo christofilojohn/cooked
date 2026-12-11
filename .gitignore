@@ -9,3 +9,4 @@ supabase/functions/.env
 .vercel
 .DS_Store
 .claude
+supabase/.db-password
