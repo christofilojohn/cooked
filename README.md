@@ -2,6 +2,8 @@
 
 **The job market is cooked either way. Let's at least make it fun.**
 
+Coming soon: https://cooked-coming-soon.vercel.app
+
 Cooked is a matching game for events. Researchers, job seekers and people hiring get roasted,
 play two-minute co-op puzzles with strangers, and leave with a receipt of what their partners
 noticed about them plus matches where both sides said yes.
@@ -50,6 +52,13 @@ pnpm install && pnpm dev
 ```
 
 Open the app, host an event, and join from a second browser profile or your phone.
+
+To fill a room with demo players, or to run the end-to-end check:
+
+```bash
+node --env-file=.env.local scripts/bots.mjs CODE 5
+node --env-file=.env.local scripts/smoke.mjs
+```
 
 ## Layout
 

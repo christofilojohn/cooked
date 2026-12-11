@@ -354,7 +354,7 @@ begin
 
   -- 4. Joke awards, positives only.
   insert into awards (event_id, title, user_id, detail)
-  select p_event, 'Most Wanted', v.target, count(*) || ' people would work with them'
+  select p_event, 'Most Wanted', v.target, count(*) || case when count(*) = 1 then ' person' else ' people' end || ' would work with them'
   from votes v join games g on g.id = v.game_id
   where g.event_id = p_event and v.would_work
   group by v.target order by count(*) desc, random() limit 1
